@@ -4,6 +4,7 @@
 #include <EInkDisplay.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
+#include <SdFat.h>
 #include <time.h>
 
 #include <cmath>
@@ -19,6 +20,8 @@ extern GfxRenderer renderer;
 
 namespace papyrix {
 namespace calendar_app {
+
+static constexpr const char* SETTINGS_PATH = "/.papyrix/apps/calendar.txt";
 
 static constexpr int HEADER_H = 52;
 static constexpr int DAY_NAMES_H = 36;
@@ -195,10 +198,50 @@ static void drawMoonIcon(int cx, int cy, int r, int phase) {
   }
 }
 
+// ── settings persistence ──────────────────────────────────────────────────────
+
+static void loadSettings(Core& core) {
+  char buf[64];
+  auto result = core.storage.readToBuffer(SETTINGS_PATH, buf, sizeof(buf));
+  if (!result.ok()) return;
+
+  size_t len = result.value;
+  buf[len < sizeof(buf) ? len : sizeof(buf) - 1] = '\0';
+
+  char* line = buf;
+  while (line && *line) {
+    char* nl = strchr(line, '\n');
+    if (nl) *nl = '\0';
+
+    if (strncmp(line, "year=", 5) == 0) {
+      int y = atoi(line + 5);
+      if (y >= 1 && y <= 9999) state.displayYear = static_cast<int16_t>(y);
+    } else if (strncmp(line, "month=", 6) == 0) {
+      int m = atoi(line + 6);
+      if (m >= 1 && m <= 12) state.displayMonth = static_cast<int16_t>(m);
+    }
+
+    line = nl ? nl + 1 : nullptr;
+  }
+}
+
+static void saveSettings(Core& core) {
+  core.storage.mkdir("/.papyrix/apps");
+
+  FsFile file;
+  auto result = core.storage.openWrite(SETTINGS_PATH, file);
+  if (!result.ok()) return;
+
+  char buf[32];
+  snprintf(buf, sizeof(buf), "year=%d\nmonth=%d\n",
+           static_cast<int>(state.displayYear), static_cast<int>(state.displayMonth));
+  file.write(reinterpret_cast<const uint8_t*>(buf), strlen(buf));
+  file.close();
+}
+
 // ── MiniApp interface ─────────────────────────────────────────────────────────
 
 void enter(Core& core) {
-  (void)core;
   LOG_INF(TAG, "Calendar app enter");
   state.menuSelected = 0;
 
@@ -213,8 +256,10 @@ void enter(Core& core) {
     state.todayDay   = 1;
   }
 
+  // Default to current month; loadSettings may override with last viewed.
   state.displayYear  = state.todayYear;
   state.displayMonth = state.todayMonth;
+  loadSettings(core);
 }
 
 bool update(Core& core) {
@@ -223,7 +268,6 @@ bool update(Core& core) {
 }
 
 void onButton(Core& core, Button btn) {
-  (void)core;
   switch (btn) {
     case Button::Up:  // prev month
       if (--state.displayMonth < 1) { state.displayMonth = 12; state.displayYear--; }
@@ -238,8 +282,9 @@ void onButton(Core& core, Button btn) {
       state.displayYear++;
       break;
     default:
-      break;
+      return;
   }
+  saveSettings(core);
 }
 
 bool render(Core& core) {
@@ -257,12 +302,12 @@ bool render(Core& core) {
   char header[32];
   snprintf(header, sizeof(header), "%s %d",
            MONTH_NAMES[state.displayMonth - 1], static_cast<int>(state.displayYear));
-  renderer.drawCenteredText(theme.uiFontId, HEADER_H / 2 + renderer.getFontAscenderSize(theme.uiFontId) / 2,
+  renderer.drawCenteredText(theme.uiFontId, (HEADER_H / 2 + renderer.getFontAscenderSize(theme.uiFontId) / 2) - 12,
                              header, theme.primaryTextBlack, EpdFontFamily::BOLD);
-  renderer.drawLine(0, HEADER_H - 1, screenW - 1, HEADER_H - 1, theme.primaryTextBlack);
+  //renderer.drawLine(0, HEADER_H - 1, screenW - 1, HEADER_H - 1, theme.primaryTextBlack);
 
   // ── Day-of-week column headers ────────────────────────────────────────────
-  const int dayNamesY = HEADER_H + DAY_NAMES_H / 2 + renderer.getFontAscenderSize(theme.smallFontId) / 2;
+  const int dayNamesY = HEADER_H + DAY_NAMES_H / 2 - 2;// + renderer.getFontAscenderSize(theme.smallFontId) / 2;
   for (int c = 0; c < GRID_COLS; c++) {
     const char* abbrev = DAY_ABBREVS[c];
     int tw = renderer.getTextWidth(theme.smallFontId, abbrev);
@@ -393,12 +438,11 @@ void renderMenu(Core& core) {
 }
 
 void onMenuButton(Core& core, Button btn) {
-  (void)core;
   switch (btn) {
     case Button::Up:
     case Button::Down:
       state.menuSelected = static_cast<int8_t>(1 - state.menuSelected);
-      break;
+      return;
     case Button::Left:
       if (state.menuSelected == 0) {
         if (--state.displayMonth < 1) { state.displayMonth = 12; state.displayYear--; }
@@ -414,8 +458,9 @@ void onMenuButton(Core& core, Button btn) {
       }
       break;
     default:
-      break;
+      return;
   }
+  saveSettings(core);
 }
 
 }  // namespace calendar_app
