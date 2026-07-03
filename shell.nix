@@ -21,6 +21,7 @@ pkgs.mkShell {
 
     # Python environment with packages
     pythonEnv
+    uv
 
     # Code quality tools
     clang-tools  # clang-format

@@ -5,6 +5,7 @@
 [![Customization](https://img.shields.io/badge/docs-Customization-green)](docs/customization.md)
 [![Fonts](https://img.shields.io/badge/docs-Fonts-green)](docs/fonts.md)
 [![Architecture](https://img.shields.io/badge/docs-Architecture-green)](docs/architecture.md)
+[![Mini-Apps](https://img.shields.io/badge/docs-Mini--Apps-green)](docs/apps.md)
 [![Device Specs](https://img.shields.io/badge/docs-Device_Specs-green)](docs/device-specifications.md)
 [![X4 Specs](https://img.shields.io/badge/docs-X4_Specs-green)](docs/x4-specifications.md)
 [![X3 Specs](https://img.shields.io/badge/docs-X3_Specs-green)](docs/x3-specifications.md)
@@ -353,6 +354,10 @@ This creates a changelog grouped by version tags, with commit messages and autho
 ## Internals
 
 Papyrix is designed for the ESP32-C3's ~380KB RAM constraint. See [docs/architecture.md](docs/architecture.md) for detailed architecture documentation.
+
+### Mini-apps
+
+Papyrix ships small launcher apps (Clock, Image Viewer, Snake) alongside the reader, defined in `src/apps/`. See [docs/apps.md](docs/apps.md) for the app interface, how the launcher drives input/rendering, and the conventions to follow when adding a new one.
 
 ### Data caching
 
