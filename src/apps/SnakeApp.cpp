@@ -23,7 +23,7 @@ static constexpr const char* SETTINGS_PATH = "/.papyrix/apps/snake.txt";
 static constexpr int CELL_SIZE = 20;
 static constexpr int HUD_HEIGHT = 50;
 static constexpr int BUTTON_BAR_HEIGHT = 50;
-static constexpr uint32_t TICK_INTERVAL_MS = 200;
+static constexpr uint32_t TICK_INTERVAL_MS = 700;
 static constexpr int INITIAL_LENGTH = 3;
 // Generous cap: 480x800 (X4) and 528x792 (X3) playfields both stay under ~900 cells.
 static constexpr int MAX_SNAKE_LEN = 900;
@@ -132,6 +132,26 @@ static bool isOpposite(Dir a, Dir b) {
          (a == Dir::Left && b == Dir::Right) || (a == Dir::Right && b == Dir::Left);
 }
 
+static Dir turnLeft(Dir d) {
+  switch (d) {
+    case Dir::Up:    return Dir::Left;
+    case Dir::Left:  return Dir::Down;
+    case Dir::Down:  return Dir::Right;
+    case Dir::Right: return Dir::Up;
+  }
+  return d;
+}
+
+static Dir turnRight(Dir d) {
+  switch (d) {
+    case Dir::Up:    return Dir::Right;
+    case Dir::Right: return Dir::Down;
+    case Dir::Down:  return Dir::Left;
+    case Dir::Left:  return Dir::Up;
+  }
+  return d;
+}
+
 static void resetGame() {
   const int16_t startX = state.cols / 2;
   const int16_t startY = state.rows / 2;
@@ -210,30 +230,6 @@ static void stepGame(Core& core) {
   }
 }
 
-static void drawGameOverModal(const Theme& theme) {
-  const int screenH = renderer.getScreenHeight();
-  const int modalW = renderer.getScreenWidth() - 80;
-  const int modalH = 180;
-  const int modalX = 40;
-  const int modalY = (screenH - modalH) / 2;
-
-  renderer.clearArea(modalX, modalY, modalW, modalH, theme.backgroundColor);
-  renderer.drawRect(modalX, modalY, modalW, modalH, theme.primaryTextBlack);
-
-  renderer.drawCenteredText(theme.readerFontId, modalY + 24, "Game Over", theme.primaryTextBlack,
-                            EpdFontFamily::BOLD);
-
-  char scoreLine[32];
-  snprintf(scoreLine, sizeof(scoreLine), "Score: %lu", static_cast<unsigned long>(state.score));
-  renderer.drawCenteredText(theme.uiFontId, modalY + 70, scoreLine, theme.primaryTextBlack);
-
-  char highLine[40];
-  snprintf(highLine, sizeof(highLine), "High Score: %lu", static_cast<unsigned long>(state.highScore));
-  renderer.drawCenteredText(theme.uiFontId, modalY + 100, highLine, theme.primaryTextBlack);
-
-  renderer.drawCenteredText(theme.uiFontId, modalY + modalH - 36, "< Restart        Exit >", theme.secondaryTextBlack);
-}
-
 void enter(Core& core) {
   LOG_INF(TAG, "Snake app enter");
   state.menuSelected = 0;
@@ -244,19 +240,12 @@ void enter(Core& core) {
 }
 
 bool update(Core& core) {
-  if (state.dead) {
-    core.cpu.throttle();
-    return false;
-  }
+  if (state.dead) return false;
 
   const unsigned long now = millis();
-  if (now - state.lastTickMs < TICK_INTERVAL_MS) {
-    core.cpu.throttle();
-    return false;
-  }
+  if (now - state.lastTickMs < TICK_INTERVAL_MS) return false;
 
   state.lastTickMs = now;
-  core.cpu.unthrottle();
   stepGame(core);
   return true;
 }
@@ -286,10 +275,10 @@ void onButton(Core& core, Button btn) {
       if (!isOpposite(state.dir, Dir::Down)) state.pendingDir = Dir::Down;
       break;
     case Button::Left:
-      if (!isOpposite(state.dir, Dir::Left)) state.pendingDir = Dir::Left;
+      state.pendingDir = turnLeft(state.dir);
       break;
     case Button::Right:
-      if (!isOpposite(state.dir, Dir::Right)) state.pendingDir = Dir::Right;
+      state.pendingDir = turnRight(state.dir);
       break;
     default:
       break;
@@ -329,7 +318,10 @@ bool render(Core& core) {
   }
 
   if (state.dead) {
-    drawGameOverModal(theme);
+    char msg[48];
+    snprintf(msg, sizeof(msg), "Game Over. Score: %lu   High: %lu", static_cast<unsigned long>(state.score),
+             static_cast<unsigned long>(state.highScore));
+    ui::centeredMessage(renderer, theme, theme.uiFontId, msg);
     ui::ButtonBar buttons("Back", "Menu", "Restart", "Exit");
     ui::buttonBar(renderer, theme, buttons);
   } else {
@@ -341,7 +333,6 @@ bool render(Core& core) {
 }
 
 void exit(Core& core) {
-  core.cpu.unthrottle();
   renderer.clearScreen(THEME.backgroundColor);
   renderer.displayBuffer(EInkDisplay::HALF_REFRESH);
   LOG_INF(TAG, "Snake app exit");
